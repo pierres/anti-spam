@@ -39,7 +39,7 @@ class LocalSfsLookup implements SfsLookupInterface
         if ($email && Str::contains($email, '@')) {
             $domain = Str::lower(Str::afterLast($email, '@'));
 
-            if (in_array($domain, $lists['domains'], true) || Str::contains($domain, $lists['partialDomains'])) {
+            if (isset($lists['domains'][$domain]) || Str::contains($domain, $lists['partialDomains'])) {
                 $data['email'] = ['blacklisted' => true];
             }
         }

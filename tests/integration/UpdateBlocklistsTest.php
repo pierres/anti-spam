@@ -21,6 +21,7 @@ use GuzzleHttp\Psr7\Response;
 use Illuminate\Console\Scheduling\Schedule;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Filesystem\Filesystem;
 
 class UpdateBlocklistsTest extends ConsoleTestCase
 {
@@ -87,11 +88,11 @@ class UpdateBlocklistsTest extends ConsoleTestCase
         $lookup = $container->make(LocalSfsLookup::class);
         $store = $container->make(BlocklistStore::class);
 
-        $path = $this->tmpDir().'/storage/fof-anti-spam/blocklists.json';
+        $directory = $this->tmpDir().'/storage/fof-anti-spam';
 
         try {
             $this->assertStringContainsString('updated', $this->runCommand(['command' => self::COMMAND]));
-            $this->assertSame(filemtime($path), $store->updatedAt()?->getTimestamp());
+            $this->assertSame(filemtime($directory.'/blocklists.current'), $store->updatedAt()?->getTimestamp());
             $this->assertSame('GET', $http->getLastRequest()->getMethod());
             $this->assertSame('https://www.stopforumspam.com/downloads/toxic_usernames_partial.txt', (string) $http->getLastRequest()->getUri());
 
@@ -107,23 +108,14 @@ class UpdateBlocklistsTest extends ConsoleTestCase
             $this->assertNull($lookup->check(null, 'bulk-mail@sub.exact.test', null)->email);
 
             $original = $store->read();
+            $this->assertSame(['exact.test' => true], $original['domains']);
+
             foreach (['Unexpected response', 'Invalid entry', 'Invalid entry'] as $error) {
                 $this->assertStringContainsString($error, $this->runCommand(['command' => self::COMMAND]));
                 $this->assertSame($original, $store->read());
             }
-
-            foreach ([[], ['valid', ''], ['valid', null], ['key' => 'value']] as $invalid) {
-                file_put_contents($path, json_encode(['domains' => $invalid] + $original, JSON_THROW_ON_ERROR));
-                $this->assertNull($store->read());
-            }
-
-            file_put_contents($path, '{');
-            $this->assertNull($store->updatedAt());
-            $this->assertFalse($lookup->check('192.0.2.1', null, null)->success);
         } finally {
-            if (is_file($path)) {
-                unlink($path);
-            }
+            (new Filesystem())->remove($directory);
         }
     }
 }

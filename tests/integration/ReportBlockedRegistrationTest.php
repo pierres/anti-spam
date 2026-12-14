@@ -21,6 +21,7 @@ use FoF\AntiSpam\StopForumSpam;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\ResponseInterface;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * A registration StopForumSpam turned away can be submitted back to it, so the database learns
@@ -98,7 +99,7 @@ class ReportBlockedRegistrationTest extends TestCase
             $this->assertSame([], $this->sfsLookups());
             $this->assertSame([], $this->sfsReports());
         } finally {
-            unlink($this->tmpDir().'/storage/fof-anti-spam/blocklists.json');
+            (new Filesystem())->remove($this->tmpDir().'/storage/fof-anti-spam');
         }
     }
 
