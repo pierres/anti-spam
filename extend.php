@@ -16,10 +16,12 @@ use Flarum\Api\Resource\ForumResource;
 use Flarum\Api\Resource\UserResource;
 use Flarum\Audit\Extend\Audit;
 use Flarum\Extend;
+use Flarum\Foundation\AbstractValidator;
 use Flarum\Foundation\Config;
 use Flarum\Frontend\Document;
 use Flarum\Gdpr\Extend\UserData as GdprUserData;
 use Flarum\Search\Database\DatabaseSearchDriver;
+use Flarum\Settings\SettingsValidator;
 use Flarum\User\Event\Saving as UserSaving;
 use Flarum\User\User;
 use FoF\AntiSpam\Event\MarkedUserAsSpammer;
@@ -28,6 +30,8 @@ use FoF\AntiSpam\Event\RegistrationWasBlocked;
 use FoF\AntiSpam\Extend\ContentFilter as ContentFilterExtender;
 use FoF\Masquerade\Answer as MasqueradeAnswer;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 return [
     (new Extend\Frontend('forum'))
@@ -82,6 +86,14 @@ return [
 
     (new Extend\Middleware('api'))
         ->add(Middleware\CheckRegistrationMiddleware::class),
+
+    (new Extend\Validator(SettingsValidator::class))
+        ->configure(function (AbstractValidator $flarumValidator, Validator $validator): void {
+            // Flarum sends flat setting keys, so the dot is literal.
+            $validator->appendRules([
+                str_replace('.', '\.', SfsMode::SETTING) => ['sometimes', 'required', Rule::enum(SfsMode::class)],
+            ]);
+        }),
 
     (new Extend\Settings())
         ->default('fof-anti-spam.regionalEndpoint', 'closest')
