@@ -276,6 +276,22 @@ test('offline mode hides the API and reporting settings without losing their val
   delete app.data.settings['fof-anti-spam.lookupFailedAt'];
 });
 
+test('an unknown saved mode displays as disabled without changing the saved setting', () => {
+  const key = 'fof-anti-spam.sfsMode';
+  app.data.settings[key] = 'invalid';
+
+  try {
+    const sfs = page({ tab: 'stopforumspam' });
+
+    expect((sfs.first('select') as HTMLSelectElement).value).toBe('disabled');
+    expect(sfs).not.toContainRaw('What to Check');
+    expect(sfs).not.toContainRaw('Reporting');
+    expect(sfs.instance().dirty()).not.toHaveProperty([key]);
+  } finally {
+    app.data.settings[key] = 'online';
+  }
+});
+
 test('the offline tab warns when the last update was more than two days ago', () => {
   const sfs = page({ tab: 'stopforumspam' });
   sfs.instance().setting('fof-anti-spam.sfsMode')('offline');
