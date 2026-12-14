@@ -59,7 +59,7 @@ class BlocklistStore
 
     public function updatedAt(): ?Carbon
     {
-        if ($this->read() === null) {
+        if ($this->activeRevision() === null) {
             return null;
         }
 
@@ -106,8 +106,9 @@ class BlocklistStore
         }
 
         [, $revision, $size] = $matches;
+        $path = $this->path($revision);
 
-        return @filesize($this->path($revision)) === (int) $size ? $revision : null;
+        return is_readable($path) && @filesize($path) === (int) $size ? $revision : null;
     }
 
     private function path(string $revision): string

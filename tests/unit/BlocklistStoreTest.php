@@ -75,6 +75,24 @@ class BlocklistStoreTest extends TestCase
     }
 
     #[Test]
+    public function the_admin_timestamp_tracks_refreshes_without_loading_the_lists()
+    {
+        $this->assertNull($this->store->updatedAt());
+        $this->store->replace(self::LISTS);
+        $path = glob($this->directory.'/*.php')[0];
+        $yesterday = time() - 86400;
+        touch($this->directory.'/blocklists.current', $yesterday);
+
+        $this->assertSame($yesterday, $this->store->updatedAt()?->getTimestamp());
+        $this->store->replace(self::LISTS);
+        $this->assertGreaterThan($yesterday, $this->store->updatedAt()?->getTimestamp());
+        $this->assertNotContains(realpath($path), get_included_files());
+
+        unlink($path);
+        $this->assertNull($this->store->updatedAt());
+    }
+
+    #[Test]
     public function missing_or_damaged_files_leave_the_check_unavailable()
     {
         $lookup = new LocalSfsLookup($this->store);
