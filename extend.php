@@ -17,6 +17,7 @@ use Flarum\Api\Resource\UserResource;
 use Flarum\Audit\Extend\Audit;
 use Flarum\Extend;
 use Flarum\Foundation\Config;
+use Flarum\Frontend\Document;
 use Flarum\Gdpr\Extend\UserData as GdprUserData;
 use Flarum\Search\Database\DatabaseSearchDriver;
 use Flarum\User\Event\Saving as UserSaving;
@@ -37,7 +38,10 @@ return [
     (new Extend\Frontend('admin'))
         ->js(__DIR__.'/js/dist/admin.js')
         ->jsDirectory(__DIR__.'/js/dist/admin')
-        ->css(__DIR__.'/less/admin.less'),
+        ->css(__DIR__.'/less/admin.less')
+        ->content(function (Document $document): void {
+            $document->payload['fof-anti-spam.blocklistsUpdatedAt'] = resolve(Blocklist\BlocklistStore::class)->updatedAt()?->toIso8601String();
+        }),
 
     new Extend\Locales(__DIR__.'/locale'),
 

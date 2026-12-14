@@ -98,8 +98,8 @@ export default class AntiSpamSettingsPage extends ExtensionPage {
    */
   sfsStatus(): Mithril.Children {
     if (this.sfsMode() === 'offline') {
-      const updatedAt = app.forum.attribute<string | null>('fof-anti-spam.blocklistsUpdatedAt');
-      const when = updatedAt && new Date(updatedAt);
+      const updatedAt = app.data['fof-anti-spam.blocklistsUpdatedAt'];
+      const when = typeof updatedAt === 'string' ? new Date(updatedAt) : null;
       const stale = when && Date.now() - when.getTime() > 48 * 60 * 60 * 1000;
 
       return (

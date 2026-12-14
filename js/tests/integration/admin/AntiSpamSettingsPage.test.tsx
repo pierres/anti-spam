@@ -280,12 +280,14 @@ test('the offline tab warns when the last update was more than two days ago', ()
   const sfs = page({ tab: 'stopforumspam' });
   sfs.instance().setting('fof-anti-spam.sfsMode')('offline');
 
-  app.forum.pushAttributes({ 'fof-anti-spam.blocklistsUpdatedAt': new Date().toISOString() });
+  app.data['fof-anti-spam.blocklistsUpdatedAt'] = new Date().toISOString();
   sfs.redraw();
   expect(sfs).not.toHaveElement('.FoFAntiSpam-blocklists .Alert');
 
-  app.forum.pushAttributes({ 'fof-anti-spam.blocklistsUpdatedAt': new Date(Date.now() - 3 * 86400000).toISOString() });
+  app.data['fof-anti-spam.blocklistsUpdatedAt'] = new Date(Date.now() - 3 * 86400000).toISOString();
   sfs.redraw();
   expect(sfs).toHaveElement('.FoFAntiSpam-blocklists .Alert');
   expect(sfs).toContainRaw('Check the Flarum scheduler');
+
+  delete app.data['fof-anti-spam.blocklistsUpdatedAt'];
 });

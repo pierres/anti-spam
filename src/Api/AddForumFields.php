@@ -15,7 +15,6 @@ use Flarum\Api\Context;
 use Flarum\Api\Schema;
 use Flarum\Settings\SettingsRepositoryInterface;
 use FoF\AntiSpam\Access\DeletePermissions;
-use FoF\AntiSpam\Blocklist\BlocklistStore;
 use FoF\AntiSpam\ContentFilter\FlagAccount;
 use FoF\AntiSpam\Honeypot;
 use FoF\AntiSpam\Search\BlockedRegistrationGambits;
@@ -29,19 +28,13 @@ class AddForumFields
         protected StopForumSpam $stopForumSpam,
         protected FlagAccount $flagAccount,
         protected Honeypot $honeypot,
-        protected DeletePermissions $deletePermissions,
-        protected BlocklistStore $blocklists
+        protected DeletePermissions $deletePermissions
     ) {
     }
 
     public function __invoke(): array
     {
         return [
-            Schema\Str::make('fof-anti-spam.blocklistsUpdatedAt')
-                ->visible(fn (mixed $resource, Context $context) => $context->getActor()->isAdmin())
-                ->nullable()
-                ->get(fn () => $this->blocklists->updatedAt()?->toIso8601String()),
-
             // Filter metadata for the blocked registrations list, so its search box can show
             // clickable examples and a help panel rather than expecting an admin to know the
             // syntax. Admin-only: the list lives in the admin panel, and the values name the
