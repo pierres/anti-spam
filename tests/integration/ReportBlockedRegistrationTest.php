@@ -14,6 +14,9 @@ namespace FoF\AntiSpam\Tests\integration;
 use Flarum\Extend;
 use Flarum\Testing\integration\TestCase;
 use FoF\AntiSpam\Api\SfsClient;
+use FoF\AntiSpam\Blocklist\BlocklistStore;
+use FoF\AntiSpam\Model\BlockedRegistration;
+use FoF\AntiSpam\SfsMode;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 
@@ -67,6 +70,55 @@ class ReportBlockedRegistrationTest extends TestCase
         $this->assertSame('xrumer', $this->sfsReports()[0]['username']);
         $this->assertSame('testing@xrumer.ru', $this->sfsReports()[0]['email']);
         $this->assertSame('127.0.0.1', $this->sfsReports()[0]['ip_addr']);
+    }
+
+    #[Test]
+    public function a_local_block_is_recorded_without_consulting_or_reporting_to_the_api()
+    {
+        $this->setting(SfsMode::SETTING, 'offline');
+        $this->setting('fof-anti-spam.sfs-lookup', false);
+        $container = $this->app()->getContainer();
+        $store = $container->make(BlocklistStore::class);
+        $store->replace([
+            'networks' => ['192.0.2.0/24'],
+            'domains' => ['spam.test'],
+            'partialDomains' => ['bulk-mail'],
+            'usernames' => ['xrumer'],
+        ]);
+
+        try {
+            $this->assertSame(422, $this->register('xrumer', 'test@SPAM.test')->getStatusCode());
+
+            $reasons = json_decode(BlockedRegistration::firstOrFail()->reasons, true);
+            $this->assertSame(['blacklisted'], $reasons['reasons']);
+            $this->assertSame(['email'], $reasons['context']['blacklistedFields']);
+            $this->assertFalse($container->resolved(SfsClient::class));
+            $this->assertSame([], $this->sfsLookups());
+            $this->assertSame([], $this->sfsReports());
+        } finally {
+            unlink($this->tmpDir().'/storage/fof-anti-spam/blocklists.json');
+        }
+    }
+
+    #[Test]
+    public function disabled_mode_never_uses_the_client_even_with_a_key()
+    {
+        $this->setting(SfsMode::SETTING, 'disabled');
+        $this->knownSpammer('xrumer');
+
+        $this->assertSame(201, $this->register('xrumer', 'test@example.com')->getStatusCode());
+        $this->assertFalse($this->app()->getContainer()->resolved(SfsClient::class));
+    }
+
+    #[Test]
+    public function missing_lists_do_not_fall_back_to_the_api()
+    {
+        $this->setting(SfsMode::SETTING, 'offline');
+        $this->knownSpammer('xrumer');
+
+        $this->assertSame(201, $this->register('xrumer', 'test@example.com')->getStatusCode());
+        $this->assertFalse($this->app()->getContainer()->resolved(SfsClient::class));
+        $this->assertSame([], $this->sfsLookups());
     }
 
     #[Test]

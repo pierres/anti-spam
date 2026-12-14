@@ -1,0 +1,70 @@
+<?php
+
+/*
+ * This file is part of fof/anti-spam.
+ *
+ * Copyright (c) FriendsOfFlarum.
+ *
+ * For the full copyright and license information, please view the LICENSE.md
+ * file that was distributed with this source code.
+ */
+
+namespace FoF\AntiSpam\Blocklist;
+
+use Flarum\Foundation\Paths;
+use Symfony\Component\Filesystem\Exception\IOExceptionInterface;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * @phpstan-type Lists array{networks: list<string>, domains: list<string>, partialDomains: list<string>, usernames: list<string>}
+ */
+class BlocklistStore
+{
+    private string $path;
+
+    public function __construct(Paths $paths, private Filesystem $files)
+    {
+        $this->path = $paths->storage.'/fof-anti-spam/blocklists.json';
+    }
+
+    /** @param Lists $lists */
+    public function replace(array $lists): void
+    {
+        // Publish all four lists together, only after every download has succeeded.
+        $this->files->dumpFile($this->path, json_encode($lists, JSON_THROW_ON_ERROR));
+    }
+
+    public function updatedAt(): ?string
+    {
+        if (! is_file($this->path) || $this->read() === null) {
+            return null;
+        }
+
+        return gmdate(DATE_ATOM, filemtime($this->path));
+    }
+
+    /** @return Lists|null */
+    public function read(): ?array
+    {
+        try {
+            $lists = json_decode($this->files->readFile($this->path), true, 3, JSON_THROW_ON_ERROR);
+        } catch (IOExceptionInterface|\JsonException) {
+            return null;
+        }
+
+        foreach (['networks', 'domains', 'partialDomains', 'usernames'] as $name) {
+            $entries = $lists[$name] ?? null;
+            if (! is_array($entries) || ! array_is_list($entries) || $entries === []) {
+                return null;
+            }
+
+            foreach ($entries as $entry) {
+                if (! is_string($entry) || $entry === '') {
+                    return null;
+                }
+            }
+        }
+
+        return $lists;
+    }
+}

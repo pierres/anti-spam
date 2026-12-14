@@ -1,0 +1,126 @@
+<?php
+
+/*
+ * This file is part of fof/anti-spam.
+ *
+ * Copyright (c) FriendsOfFlarum.
+ *
+ * For the full copyright and license information, please view the LICENSE.md
+ * file that was distributed with this source code.
+ */
+
+namespace FoF\AntiSpam\Console;
+
+use Flarum\Console\AbstractCommand;
+use Flarum\Settings\SettingsRepositoryInterface;
+use FoF\AntiSpam\Blocklist\BlocklistStore;
+use FoF\AntiSpam\SfsMode;
+use GuzzleHttp\Client;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\IpUtils;
+use UnexpectedValueException;
+
+class UpdateBlocklistsCommand extends AbstractCommand
+{
+    public function __construct(
+        private SettingsRepositoryInterface $settings,
+        private BlocklistStore $store,
+        private Client $http,
+        private LoggerInterface $log
+    ) {
+        parent::__construct();
+    }
+
+    protected function configure(): void
+    {
+        $this->setName('fof:anti-spam:update-blocklists')
+            ->setDescription('Refresh the local StopForumSpam blocklists in offline mode.');
+    }
+
+    protected function fire(): int
+    {
+        if (SfsMode::current($this->settings) !== SfsMode::Offline) {
+            $this->info('Offline mode is disabled. No blocklists downloaded.');
+
+            return self::SUCCESS;
+        }
+
+        try {
+            $this->store->replace([
+                'networks' => $this->download('toxic_ip_cidr'),
+                'domains' => $this->download('toxic_domains_whole_filtered_10000'),
+                'partialDomains' => $this->download('toxic_domains_partial'),
+                'usernames' => $this->download('toxic_usernames_partial'),
+            ]);
+        } catch (\Exception $e) {
+            $this->log->warning('[FoF Anti Spam] Blocklist update failed: '.$e->getMessage());
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $this->info('StopForumSpam blocklists updated.');
+
+        return self::SUCCESS;
+    }
+
+    /** @return list<string> */
+    private function download(string $name): array
+    {
+        $response = $this->http->get("https://www.stopforumspam.com/downloads/$name.txt", [
+            'allow_redirects' => false,
+            'connect_timeout' => 5,
+            'timeout' => 30,
+            'progress' => static function (float $total, float $received): void {
+                if (max($total, $received) > 8 * 1024 * 1024) {
+                    throw new UnexpectedValueException('Blocklist exceeds 8 MiB.');
+                }
+            },
+        ]);
+
+        if ($response->getStatusCode() !== 200 || ! str_starts_with($response->getHeaderLine('Content-Type'), 'text/plain')) {
+            throw new UnexpectedValueException("Unexpected response for $name.");
+        }
+
+        $body = (string) $response->getBody();
+        if (! mb_check_encoding($body, 'UTF-8')) {
+            throw new UnexpectedValueException("Invalid encoding in $name.");
+        }
+
+        $entries = [];
+        foreach (explode("\n", $body) as $line) {
+            $entry = mb_strtolower(trim($line));
+
+            if ($entry === '' || str_starts_with($entry, '#')) {
+                continue;
+            }
+
+            $valid = match ($name) {
+                'toxic_ip_cidr' => $this->validNetwork($entry),
+                'toxic_domains_whole_filtered_10000' => str_contains($entry, '.') && preg_match('/^[a-z0-9.+-]+$/D', $entry),
+                'toxic_domains_partial' => preg_match('/^[a-z0-9.-]{3,}$/D', $entry),
+                'toxic_usernames_partial' => mb_strlen($entry) >= 3 && ! preg_match('/[<>[:cntrl:]]/', $entry),
+                default => false,
+            };
+
+            if (! $valid) {
+                throw new UnexpectedValueException("Invalid entry in $name.");
+            }
+
+            $entries[] = $entry;
+        }
+
+        if (count($entries) < 10) {
+            throw new UnexpectedValueException("Too few entries in $name.");
+        }
+
+        return $entries;
+    }
+
+    private function validNetwork(string $entry): bool
+    {
+        [$ip, $prefix] = array_pad(explode('/', $entry, 2), 2, '');
+
+        return filter_var($ip, FILTER_VALIDATE_IP) && ctype_digit($prefix) && (int) $prefix > 0 && IpUtils::checkIp($ip, $entry);
+    }
+}

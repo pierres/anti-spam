@@ -80,6 +80,7 @@ return [
 
     (new Extend\Settings())
         ->default('fof-anti-spam.regionalEndpoint', 'closest')
+        ->default(SfsMode::SETTING, SfsMode::Online->value)
         ->default('fof-anti-spam.sfs-lookup', true)
         ->default('fof-anti-spam.username', false)
         ->default('fof-anti-spam.ip', true)
@@ -170,6 +171,10 @@ return [
         ->command(Console\SettleHeldPostsCommand::class)
         ->schedule(Console\SettleHeldPostsCommand::class, function (ScheduledEvent $event): void {
             $event->everyFiveMinutes();
+        })
+        ->command(Console\UpdateBlocklistsCommand::class)
+        ->schedule(Console\UpdateBlocklistsCommand::class, function (ScheduledEvent $event): void {
+            $event->daily()->withoutOverlapping();
         })
         ->command(Console\PruneBlockedRegistrationsCommand::class)
         ->schedule(Console\PruneBlockedRegistrationsCommand::class, function (ScheduledEvent $event): void {
