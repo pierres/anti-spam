@@ -16,6 +16,7 @@ use Flarum\Api\Resource\ForumResource;
 use Flarum\Api\Resource\UserResource;
 use Flarum\Audit\Extend\Audit;
 use Flarum\Extend;
+use Flarum\Foundation\Config;
 use Flarum\Gdpr\Extend\UserData as GdprUserData;
 use Flarum\Search\Database\DatabaseSearchDriver;
 use Flarum\User\Event\Saving as UserSaving;
@@ -174,7 +175,9 @@ return [
         })
         ->command(Console\UpdateBlocklistsCommand::class)
         ->schedule(Console\UpdateBlocklistsCommand::class, function (ScheduledEvent $event): void {
-            $event->daily()->withoutOverlapping();
+            // Give each forum a stable download time, as core does for its weekly updates.
+            $minute = crc32((string) resolve(Config::class)->url()) % (24 * 60);
+            $event->dailyAt(sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60))->withoutOverlapping();
         })
         ->command(Console\PruneBlockedRegistrationsCommand::class)
         ->schedule(Console\PruneBlockedRegistrationsCommand::class, function (ScheduledEvent $event): void {

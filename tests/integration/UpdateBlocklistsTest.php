@@ -20,6 +20,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Console\Scheduling\Schedule;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class UpdateBlocklistsTest extends ConsoleTestCase
 {
@@ -49,12 +50,16 @@ class UpdateBlocklistsTest extends ConsoleTestCase
     }
 
     #[Test]
-    public function the_daily_update_cannot_overlap()
+    #[TestWith(['https://example.test', '51 11 * * *'])]
+    #[TestWith(['https://other.example.test', '56 20 * * *'])]
+    public function the_daily_update_has_a_stable_time_per_forum_and_cannot_overlap(string $url, string $expression)
     {
+        $this->config('url', $url);
+
         $schedule = $this->app()->getContainer()->make(Schedule::class);
         $event = collect($schedule->events())->sole(fn ($event) => str_contains((string) $event->command, self::COMMAND));
 
-        $this->assertSame('0 0 * * *', $event->expression);
+        $this->assertSame($expression, $event->expression);
         $this->assertTrue($event->withoutOverlapping);
     }
 
