@@ -17,7 +17,9 @@ use FoF\AntiSpam\Api\SfsClient;
 use FoF\AntiSpam\Blocklist\BlocklistStore;
 use FoF\AntiSpam\Model\BlockedRegistration;
 use FoF\AntiSpam\SfsMode;
+use FoF\AntiSpam\StopForumSpam;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\ResponseInterface;
 
 /**
@@ -101,13 +103,19 @@ class ReportBlockedRegistrationTest extends TestCase
     }
 
     #[Test]
-    public function disabled_mode_never_uses_the_client_even_with_a_key()
+    #[TestWith(['disabled'])]
+    #[TestWith(['invalid'])]
+    public function disabled_and_unknown_modes_skip_lookups_even_with_a_key(string $mode)
     {
-        $this->setting(SfsMode::SETTING, 'disabled');
+        $this->setting(SfsMode::SETTING, $mode);
         $this->knownSpammer('xrumer');
 
         $this->assertSame(201, $this->register('xrumer', 'test@example.com')->getStatusCode());
-        $this->assertFalse($this->app()->getContainer()->resolved(SfsClient::class));
+        $container = $this->app()->getContainer();
+        $this->assertFalse($container->make(StopForumSpam::class)->lookupEnabled());
+        $this->assertFalse($container->resolved(SfsClient::class));
+        $this->assertSame([], $this->sfsLookups());
+        $this->assertSame([], $this->sfsReports());
     }
 
     #[Test]
