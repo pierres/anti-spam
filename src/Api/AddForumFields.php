@@ -40,7 +40,7 @@ class AddForumFields
             Schema\Str::make('fof-anti-spam.blocklistsUpdatedAt')
                 ->visible(fn (mixed $resource, Context $context) => $context->getActor()->isAdmin())
                 ->nullable()
-                ->get(fn () => $this->blocklists->updatedAt()),
+                ->get(fn () => $this->blocklists->updatedAt()?->toIso8601String()),
 
             // Filter metadata for the blocked registrations list, so its search box can show
             // clickable examples and a help panel rather than expecting an admin to know the

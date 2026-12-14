@@ -91,7 +91,7 @@ class UpdateBlocklistsTest extends ConsoleTestCase
 
         try {
             $this->assertStringContainsString('updated', $this->runCommand(['command' => self::COMMAND]));
-            $this->assertNotNull($store->updatedAt());
+            $this->assertSame(filemtime($path), $store->updatedAt()?->getTimestamp());
             $this->assertSame('GET', $http->getLastRequest()->getMethod());
             $this->assertSame('https://www.stopforumspam.com/downloads/toxic_usernames_partial.txt', (string) $http->getLastRequest()->getUri());
 

@@ -11,6 +11,7 @@
 
 namespace FoF\AntiSpam\Blocklist;
 
+use Carbon\Carbon;
 use Flarum\Foundation\Paths;
 use Illuminate\Support\Arr;
 use Symfony\Component\Filesystem\Exception\IOExceptionInterface;
@@ -35,13 +36,15 @@ class BlocklistStore
         $this->files->dumpFile($this->path, json_encode($lists, JSON_THROW_ON_ERROR));
     }
 
-    public function updatedAt(): ?string
+    public function updatedAt(): ?Carbon
     {
         if (! is_file($this->path) || $this->read() === null) {
             return null;
         }
 
-        return gmdate(DATE_ATOM, filemtime($this->path));
+        $timestamp = filemtime($this->path);
+
+        return $timestamp === false ? null : Carbon::createFromTimestampUTC($timestamp);
     }
 
     /** @return Lists|null */
