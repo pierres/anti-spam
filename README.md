@@ -95,6 +95,30 @@ Checks new registrations against the [StopForumSpam database](https://www.stopfo
 the account is created. The check is synchronous — it is not queued — so an account cannot be created
 and used in the seconds before a background job would have run.
 
+Choose a mode on the **StopForumSpam** tab. **Online API** preserves the current lookup and
+reporting settings on upgrade. **Disabled** turns off checks, downloads and reporting.
+
+#### Offline blocklists
+
+Select **Offline blocklists** and save. This stops API lookups and all reports to StopForumSpam,
+including moderator submissions and queued reports, even with an API key saved. The only requests
+to StopForumSpam are fixed downloads that contain no registration data.
+
+Run `php flarum fof:anti-spam:update-blocklists` for the first download and keep Flarum's
+scheduler running for daily updates. Each web server needs access to the resulting
+`storage/fof-anti-spam/blocklists.json`. A failed update leaves the last complete set in place.
+Until a readable set is available, this check allows registrations through. The admin tab shows
+the last update and warns if the lists are missing or over two days old.
+
+Any match on an enabled field blocks registration. The four
+[StopForumSpam lists](https://www.stopforumspam.com/downloads) cover IP networks, exact email
+domains (filtered against the top 10,000), partial domains and partial usernames.
+The email check only uses the domain. Individual reports, confidence, frequency, listing age,
+Tor detection and ASN rules are unavailable offline. Blocked attempts are still recorded locally
+under the retention policy on the **Sign-ups** tab. See the [StopForumSpam data licence](https://www.stopforumspam.com/license).
+
+#### Online API
+
 - **No API key is required to check registrations.** A key is only needed to submit spammers back to
   the database. Without one you still get listings, blacklists, the toxic domain, username and
   network wildcards, Tor exit node detection and confidence scoring

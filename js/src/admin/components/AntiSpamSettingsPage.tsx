@@ -12,6 +12,9 @@ export default class AntiSpamSettingsPage extends ExtensionPage {
 
   /** Read from the unsaved values. */
   static readonly shownWhen: Record<string, (page: AntiSpamSettingsPage) => boolean> = {
+    'fof-anti-spam.sfs-lookup': (page) => page.sfsMode() === 'online',
+    'fof-anti-spam.regionalEndpoint': (page) => page.sfsMode() === 'online',
+    'fof-anti-spam.emailhash': (page) => page.sfsMode() === 'online',
     'fof-anti-spam.honeypot.minSeconds': (page) => page.honeypotOn(),
     'fof-anti-spam.honeypot.strict': (page) => page.honeypotOn(),
     // The windows only narrow the filter when not everyone is monitored, but holding by email domain always uses them.
@@ -62,8 +65,30 @@ export default class AntiSpamSettingsPage extends ExtensionPage {
     return content;
   }
 
+  sfsMode() {
+    return this.setting('fof-anti-spam.sfsMode')();
+  }
+
+  settingsSections(tab: string | null = null) {
+    const sections = super.settingsSections(tab);
+
+    if (tab === 'stopforumspam' && this.sfsMode() !== 'online') {
+      sections.remove('sfs-thresholds');
+      sections.remove('sfs-also-block');
+      sections.remove('sfs-reporting');
+
+      if (this.sfsMode() !== 'offline') sections.remove('sfs-checks');
+    }
+
+    return sections;
+  }
+
   buildSettingComponent(entry: ((this: this) => Mithril.Children) | SettingsComponentOptions): Mithril.Children {
     if (typeof entry !== 'function' && AntiSpamSettingsPage.shownWhen[entry.setting]?.(this) === false) return null;
+
+    if (typeof entry !== 'function' && entry.setting === 'fof-anti-spam.email' && this.sfsMode() === 'offline') {
+      return super.buildSettingComponent({ ...entry, label: app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.domain_label') });
+    }
 
     return super.buildSettingComponent(entry);
   }
@@ -71,7 +96,27 @@ export default class AntiSpamSettingsPage extends ExtensionPage {
   /**
    * Lookups fail open, so the admin needs to know when sign-ups have been going unchecked.
    */
-  lookupFailureWarning(): Mithril.Children {
+  sfsStatus(): Mithril.Children {
+    if (this.sfsMode() === 'offline') {
+      const updatedAt = app.forum.attribute<string | null>('fof-anti-spam.blocklistsUpdatedAt');
+      const when = updatedAt && new Date(updatedAt);
+      const stale = when && Date.now() - when.getTime() > 48 * 60 * 60 * 1000;
+
+      return (
+        <div className="FoFAntiSpam-blocklists">
+          <p className="helpText">{app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.offline_help')}</p>
+          <div className={!when || stale ? 'Alert Alert--warning' : 'helpText'}>
+            {!when
+              ? app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.lists_missing')
+              : app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.lists_updated', { when: humanTime(when) })}
+            {stale && app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.lists_stale')}
+          </div>
+        </div>
+      );
+    }
+
+    if (this.sfsMode() !== 'online') return null;
+
     const failedAt = app.data.settings['fof-anti-spam.lookupFailedAt'];
 
     if (!failedAt) return null;

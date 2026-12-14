@@ -97,9 +97,20 @@ export default [
       label: app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.reporting_heading'),
       description: app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.api_key_text'),
     }))
+    .setting(() => ({
+      section: 'stopforumspam',
+      setting: 'fof-anti-spam.sfsMode',
+      type: 'select',
+      options: {
+        online: app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.mode_online'),
+        offline: app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.mode_offline'),
+        disabled: app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.mode_disabled'),
+      },
+      label: app.translator.trans('fof-anti-spam.admin.settings.stopforumspam.mode_label'),
+    }))
     .customSetting(
       function (this: AntiSpamSettingsPage) {
-        return this.lookupFailureWarning();
+        return this.sfsStatus();
       },
       0,
       'stopforumspam'
