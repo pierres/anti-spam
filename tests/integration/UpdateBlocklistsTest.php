@@ -82,6 +82,8 @@ class UpdateBlocklistsTest extends ConsoleTestCase
         $lookup = $container->make(LocalSfsLookup::class);
         $store = $container->make(BlocklistStore::class);
 
+        $path = $this->tmpDir().'/storage/fof-anti-spam/blocklists.json';
+
         try {
             $this->assertStringContainsString('updated', $this->runCommand(['command' => self::COMMAND]));
             $this->assertNotNull($store->updatedAt());
@@ -105,11 +107,15 @@ class UpdateBlocklistsTest extends ConsoleTestCase
                 $this->assertSame($original, $store->read());
             }
 
-            file_put_contents($this->tmpDir().'/storage/fof-anti-spam/blocklists.json', '{');
+            foreach ([[], ['valid', ''], ['valid', null], ['key' => 'value']] as $invalid) {
+                file_put_contents($path, json_encode(['domains' => $invalid] + $original, JSON_THROW_ON_ERROR));
+                $this->assertNull($store->read());
+            }
+
+            file_put_contents($path, '{');
             $this->assertNull($store->updatedAt());
             $this->assertFalse($lookup->check('192.0.2.1', null, null)->success);
         } finally {
-            $path = $this->tmpDir().'/storage/fof-anti-spam/blocklists.json';
             if (is_file($path)) {
                 unlink($path);
             }

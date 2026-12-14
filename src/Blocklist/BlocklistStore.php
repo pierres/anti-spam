@@ -12,6 +12,7 @@
 namespace FoF\AntiSpam\Blocklist;
 
 use Flarum\Foundation\Paths;
+use Illuminate\Support\Arr;
 use Symfony\Component\Filesystem\Exception\IOExceptionInterface;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -54,14 +55,12 @@ class BlocklistStore
 
         foreach (['networks', 'domains', 'partialDomains', 'usernames'] as $name) {
             $entries = $lists[$name] ?? null;
-            if (! is_array($entries) || ! array_is_list($entries) || $entries === []) {
+            if (! is_array($entries) || ! Arr::isList($entries) || $entries === []) {
                 return null;
             }
 
-            foreach ($entries as $entry) {
-                if (! is_string($entry) || $entry === '') {
-                    return null;
-                }
+            if (! Arr::every($entries, fn ($entry) => is_string($entry) && $entry !== '')) {
+                return null;
             }
         }
 
