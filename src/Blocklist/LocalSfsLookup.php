@@ -13,6 +13,7 @@ namespace FoF\AntiSpam\Blocklist;
 
 use FoF\AntiSpam\Api\SfsLookupInterface;
 use FoF\AntiSpam\Api\SfsResponse;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\IpUtils;
 
 class LocalSfsLookup implements SfsLookupInterface
@@ -35,30 +36,18 @@ class LocalSfsLookup implements SfsLookupInterface
             $data['ip'] = ['blacklisted' => true];
         }
 
-        if ($email && ($at = strrpos($email, '@')) !== false) {
-            $domain = mb_strtolower(substr($email, $at + 1));
+        if ($email && Str::contains($email, '@')) {
+            $domain = Str::lower(Str::afterLast($email, '@'));
 
-            if (in_array($domain, $lists['domains'], true) || $this->containsAny($domain, $lists['partialDomains'])) {
+            if (in_array($domain, $lists['domains'], true) || Str::contains($domain, $lists['partialDomains'])) {
                 $data['email'] = ['blacklisted' => true];
             }
         }
 
-        if ($username && $this->containsAny(mb_strtolower($username), $lists['usernames'])) {
+        if ($username && Str::contains(Str::lower($username), $lists['usernames'])) {
             $data['username'] = ['blacklisted' => true];
         }
 
         return new SfsResponse($data);
-    }
-
-    /** @param list<string> $patterns */
-    private function containsAny(string $value, array $patterns): bool
-    {
-        foreach ($patterns as $pattern) {
-            if (str_contains($value, $pattern)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

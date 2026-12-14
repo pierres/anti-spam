@@ -16,6 +16,7 @@ use Flarum\Settings\SettingsRepositoryInterface;
 use FoF\AntiSpam\Blocklist\BlocklistStore;
 use FoF\AntiSpam\SfsMode;
 use GuzzleHttp\Client;
+use Illuminate\Support\Str;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\IpUtils;
 use UnexpectedValueException;
@@ -78,7 +79,7 @@ class UpdateBlocklistsCommand extends AbstractCommand
             },
         ]);
 
-        if ($response->getStatusCode() !== 200 || ! str_starts_with($response->getHeaderLine('Content-Type'), 'text/plain')) {
+        if ($response->getStatusCode() !== 200 || ! Str::startsWith($response->getHeaderLine('Content-Type'), 'text/plain')) {
             throw new UnexpectedValueException("Unexpected response for $name.");
         }
 
@@ -89,17 +90,17 @@ class UpdateBlocklistsCommand extends AbstractCommand
 
         $entries = [];
         foreach (explode("\n", $body) as $line) {
-            $entry = mb_strtolower(trim($line));
+            $entry = Str::lower(trim($line));
 
-            if ($entry === '' || str_starts_with($entry, '#')) {
+            if ($entry === '' || Str::startsWith($entry, '#')) {
                 continue;
             }
 
             $valid = match ($name) {
                 'toxic_ip_cidr' => $this->validNetwork($entry),
-                'toxic_domains_whole_filtered_10000' => str_contains($entry, '.') && preg_match('/^[a-z0-9.+-]+$/D', $entry),
+                'toxic_domains_whole_filtered_10000' => Str::contains($entry, '.') && preg_match('/^[a-z0-9.+-]+$/D', $entry),
                 'toxic_domains_partial' => preg_match('/^[a-z0-9.-]{3,}$/D', $entry),
-                'toxic_usernames_partial' => mb_strlen($entry) >= 3 && ! preg_match('/[<>[:cntrl:]]/', $entry),
+                'toxic_usernames_partial' => Str::length($entry) >= 3 && ! preg_match('/[<>[:cntrl:]]/', $entry),
                 default => false,
             };
 

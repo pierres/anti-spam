@@ -71,7 +71,7 @@ class UpdateBlocklistsTest extends ConsoleTestCase
             $this->list("192.0.2.0/24\n2001:db8::/32"),
             $this->list('Exact.test'),
             $this->list('Bulk-Mail'),
-            $this->list('Spammer'),
+            $this->list("Spammer\nFÖÖ"),
             $this->list('203.0.113.0/24'),
             new Response(200, ['Content-Type' => 'text/html'], '<html>Error</html>'),
             $this->list('192.0.2.0/33'),
@@ -94,6 +94,9 @@ class UpdateBlocklistsTest extends ConsoleTestCase
             $this->assertTrue($result->username->blacklisted);
             $this->assertTrue($lookup->check('2001:db8::1', null, null)->ip->blacklisted);
             $this->assertTrue($lookup->check(null, 'a@site.BULK-mail.test', null)->email->blacklisted);
+            $this->assertTrue($lookup->check(null, null, 'prefixFöö')->username->blacklisted);
+            $this->assertTrue($lookup->check(null, '"a@b"@exact.test', null)->email->blacklisted);
+            $this->assertNull($lookup->check(null, 'exact.test', null)->email);
             $this->assertNull($lookup->check(null, 'bulk-mail@sub.exact.test', null)->email);
 
             $original = $store->read();
