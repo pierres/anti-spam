@@ -66,7 +66,26 @@ class UpdateBlocklistsTest extends ConsoleTestCase
 
     private function list(string $entry): Response
     {
-        return new Response(200, ['Content-Type' => 'text/plain'], "# comment\r\n".str_repeat("$entry\r\n", 10));
+        $lines = array_map(fn (int $i) => sprintf($entry, $i), range(1, 10));
+
+        return new Response(200, ['Content-Type' => 'text/plain'], "# comment\r\n".implode("\r\n", $lines));
+    }
+
+    #[Test]
+    public function oversized_or_repetitive_downloads_do_not_replace_the_lists()
+    {
+        $this->setting(SfsMode::SETTING, 'offline');
+        $this->fakeDownloads(
+            new Response(200, ['Content-Type' => 'text/plain'], str_repeat('x', 8 * 1024 * 1024 + 1)),
+            new Response(200, ['Content-Type' => 'text/plain'], str_repeat("192.0.2.0/24\n", 20_001)),
+            $this->list('192.0.2.0/24'),
+        );
+
+        $store = $this->app()->getContainer()->make(BlocklistStore::class);
+        foreach (['Blocklist exceeds', 'Too many lines', 'Too few entries'] as $error) {
+            $this->assertStringContainsString($error, $this->runCommand(['command' => self::COMMAND]));
+            $this->assertNull($store->updatedAt());
+        }
     }
 
     #[Test]
@@ -74,11 +93,11 @@ class UpdateBlocklistsTest extends ConsoleTestCase
     {
         $this->setting(SfsMode::SETTING, 'offline');
         $http = $this->fakeDownloads(
-            $this->list("192.0.2.0/24\n2001:db8::/32"),
-            $this->list('Exact.test'),
-            $this->list('Bulk-Mail'),
-            $this->list("Spammer\nFÖÖ"),
-            $this->list('203.0.113.0/24'),
+            $this->list("192.0.2.0/24\n2001:db8::/32\n198.51.100.%d/32"),
+            $this->list("Exact.test\nexact.test\ndomain%d.test"),
+            $this->list("Bulk-Mail\nbulk-mail\npartial%d"),
+            $this->list("Spammer\nFÖÖ\nname%d"),
+            $this->list('203.0.113.%d/32'),
             new Response(200, ['Content-Type' => 'text/html'], '<html>Error</html>'),
             $this->list('192.0.2.0/33'),
             $this->list('0.0.0.0/0'),
@@ -108,7 +127,8 @@ class UpdateBlocklistsTest extends ConsoleTestCase
             $this->assertNull($lookup->check(null, 'bulk-mail@sub.exact.test', null)->email);
 
             $original = $store->read();
-            $this->assertSame(['exact.test' => true], $original['domains']);
+            $this->assertCount(11, $original['domains']);
+            $this->assertCount(11, $original['partialDomains']);
 
             foreach (['Unexpected response', 'Invalid entry', 'Invalid entry'] as $error) {
                 $this->assertStringContainsString($error, $this->runCommand(['command' => self::COMMAND]));
