@@ -106,11 +106,15 @@ to StopForumSpam are fixed downloads that contain no registration data.
 
 Run `php flarum fof:anti-spam:update-blocklists` for the first download and keep Flarum's
 scheduler running for daily updates. Each forum's URL determines its daily download time, so
-forums spread their requests throughout the day. Each web server needs access to the entire
-`storage/fof-anti-spam/` directory. The updater compiles the lists into a versioned PHP array
-that OPcache can reuse. A failed update leaves the last complete set in place.
+forums spread their requests throughout the day. Each web server needs read access to
+`storage/fof-anti-spam/blocklists.php`. The updater replaces this file atomically after
+all four downloads pass validation. A failed update leaves the last complete set in place.
 Until a readable set is available, this check allows registrations through. The admin tab shows
 the last update and warns if the lists are missing or over two days old.
+
+The first registration after a refresh may use the previous lists while PHP invalidates the
+cached file. If the host disables both OPcache timestamp checks and `opcache_invalidate()`,
+the web server can keep using old lists until its OPcache is cleared.
 
 Any match on an enabled field blocks registration. The four
 [StopForumSpam lists](https://www.stopforumspam.com/downloads) cover IP networks, exact email

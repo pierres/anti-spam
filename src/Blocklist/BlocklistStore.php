@@ -17,53 +17,32 @@ use Symfony\Component\Filesystem\Filesystem;
 
 class BlocklistStore
 {
-    private string $directory;
-    private string $current;
+    private const HEADER = "<?php return ['%64s', // %d bytes\n";
+
+    private string $path;
 
     public function __construct(Paths $paths, private Filesystem $files)
     {
-        $this->directory = $paths->storage.'/fof-anti-spam';
-        $this->current = $this->directory.'/blocklists.current';
+        $this->path = $paths->storage.'/fof-anti-spam/blocklists.php';
     }
 
     /** @param array{networks: list<string>, domains: list<string>, partialDomains: list<string>, usernames: list<string>} $lists */
     public function replace(array $lists): void
     {
         $lists['domains'] = array_fill_keys($lists['domains'], true);
-        $php = "<?php\n\nreturn ".var_export($lists, true).";\n";
+        $body = var_export($lists, true)."];\n";
+        $header = sprintf(self::HEADER, hash('sha256', $body), strlen($body));
 
-        // A new filename keeps OPcache correct even when timestamp checks are disabled.
-        $revision = hash('sha256', $php);
-        $path = $this->path($revision);
-        $previous = $this->activeRevision();
-        $old = glob($this->directory.'/blocklists.*.php') ?: [];
-
-        // Publish all four lists together. Only the small pointer changes on an identical refresh.
-        if (! is_file($path) || hash_file('sha256', $path) !== $revision) {
-            $this->files->dumpFile($path, $php);
-        }
-
-        $this->files->dumpFile($this->current, $revision.':'.strlen($php));
-
-        // A registration may still be about to include the previous revision.
-        foreach ($old as $file) {
-            if (! preg_match('/^blocklists\.([a-f0-9]{64})\.php$/D', basename($file), $matches)) {
-                continue;
-            }
-
-            if (! in_array($matches[1], [$revision, $previous], true)) {
-                @unlink($file);
-            }
-        }
+        $this->files->dumpFile($this->path, $header.$body);
     }
 
     public function updatedAt(): ?Carbon
     {
-        if ($this->activeRevision() === null) {
+        if ($this->revision() === null) {
             return null;
         }
 
-        $timestamp = @filemtime($this->current);
+        $timestamp = @filemtime($this->path);
 
         return $timestamp === false ? null : Carbon::createFromTimestampUTC($timestamp);
     }
@@ -71,24 +50,25 @@ class BlocklistStore
     /** @return array{networks: list<string>, domains: array<string, true>, partialDomains: list<string>, usernames: list<string>}|null */
     public function read(): ?array
     {
-        $revision = $this->activeRevision();
+        $cached = function_exists('opcache_is_script_cached') && @opcache_is_script_cached($this->path);
+        $revision = $this->revision(verify: ! $cached);
         if ($revision === null) {
             return null;
         }
 
-        // Check the generated file before compiling it, without rereading a warm OPcache entry.
-        $path = $this->path($revision);
-        $cached = function_exists('opcache_is_script_cached') && @opcache_is_script_cached($path);
-        if (! $cached && @hash_file('sha256', $path) !== $revision) {
-            return null;
-        }
-
         try {
-            $lists = @include $path;
+            $data = @include $this->path;
         } catch (\ParseError) {
             return null;
         }
 
+        // A CLI refresh cannot clear the web pool's OPcache. Use the previous lists
+        // for this registration and let the next request compile the new ones.
+        if (($data[0] ?? null) !== $revision && function_exists('opcache_invalidate')) {
+            @opcache_invalidate($this->path, true);
+        }
+
+        $lists = $data[1] ?? null;
         foreach (['networks', 'domains', 'partialDomains', 'usernames'] as $name) {
             if (! is_array($lists[$name] ?? null) || $lists[$name] === []) {
                 return null;
@@ -98,21 +78,31 @@ class BlocklistStore
         return $lists;
     }
 
-    private function activeRevision(): ?string
+    // Only the first line is needed for the admin timestamp and warm OPcache hits.
+    private function revision(bool $verify = false): ?string
     {
-        $pointer = @file_get_contents($this->current);
-        if (! $pointer || ! preg_match('/^([a-f0-9]{64}):([0-9]+)$/D', $pointer, $matches)) {
+        $file = @fopen($this->path, 'rb');
+        if (! $file) {
             return null;
         }
 
-        [, $revision, $size] = $matches;
-        $path = $this->path($revision);
+        $header = fgets($file, 128);
+        if (! $header || sscanf($header, self::HEADER, $revision, $size) !== 2) {
+            return null;
+        }
 
-        return is_readable($path) && @filesize($path) === (int) $size ? $revision : null;
-    }
+        if ((fstat($file)['size'] ?? null) !== strlen($header) + $size) {
+            return null;
+        }
 
-    private function path(string $revision): string
-    {
-        return $this->directory.'/blocklists.'.$revision.'.php';
+        if ($verify) {
+            $hash = hash_init('sha256');
+            hash_update_stream($hash, $file);
+            if (hash_final($hash) !== $revision) {
+                return null;
+            }
+        }
+
+        return $revision;
     }
 }
